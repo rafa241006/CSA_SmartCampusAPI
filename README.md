@@ -14,56 +14,7 @@ This API provides a fully versioned REST interface under `/api/v1` for:
 - **Error Handling** — structured JSON error responses for every failure scenario (409, 422, 403, 500) with a global safety net that prevents raw stack traces reaching the client.
 - **Logging** — every request and response is logged via a JAX-RS filter without touching business code.
 
----
 
-## Technology Stack
-
-| Component | Choice |
-|---|---|
-| Language | Java 8 |
-| REST Framework | JAX-RS via Jersey 2.32 |
-| Server | Apache Tomcat 9.x |
-| Build Tool | Maven |
-| JSON | Jackson (jersey-media-json-jackson 2.32) |
-| Data Store | In-memory HashMap / ArrayList (no database) |
-
----
-
-## Project Structure
-
-```
-smartcampus/
-├── pom.xml
-└── src/main/
-    ├── java/com/smartcampus/
-    │   ├── SmartCampusApplication.java      # JAX-RS Application entry point
-    │   ├── model/
-    │   │   ├── Room.java
-    │   │   ├── Sensor.java
-    │   │   ├── SensorReading.java
-    │   │   └── ErrorMessage.java
-    │   ├── dao/
-    │   │   └── MockDatabase.java            # Static in-memory data store
-    │   ├── resource/
-    │   │   ├── DiscoveryResource.java       # GET /api/v1
-    │   │   ├── RoomResource.java            # /api/v1/rooms
-    │   │   ├── SensorResource.java          # /api/v1/sensors
-    │   │   └── SensorReadingResource.java   # sub-resource /readings
-    │   ├── exception/
-    │   │   ├── RoomNotEmptyException.java
-    │   │   ├── RoomNotEmptyExceptionMapper.java
-    │   │   ├── LinkedResourceNotFoundException.java
-    │   │   ├── LinkedResourceNotFoundExceptionMapper.java
-    │   │   ├── SensorUnavailableException.java
-    │   │   ├── SensorUnavailableExceptionMapper.java
-    │   │   └── GlobalExceptionMapper.java
-    │   └── filter/
-    │       └── LoggingFilter.java
-    └── webapp/WEB-INF/
-        └── web.xml
-```
-
----
 
 ## How to Build and Run
 
@@ -76,15 +27,12 @@ smartcampus/
 ### Steps
 
 1. **Clone / open the project** in NetBeans via `File → Open Project`.
-2. Right-click the project → **Clean and Build** (downloads Maven dependencies automatically).
-3. Right-click the project → **Run** (deploys to Tomcat and opens the browser).
+2. Right-click the project : **Clean and Build** (downloads Maven dependencies automatically).
+3. Right-click the project : **Run** (deploys to Tomcat and opens the browser).
 4. The API root is available at:
 
-```
-http://localhost:8080/smartcampus/api/v1
-```
 
-> **Note:** The context path `smartcampus` comes from the `artifactId` in `pom.xml`. If Tomcat uses a different port, replace `8080` accordingly. Check via Services → Apache Tomcat → Edit server.xml and look for `<Connector port="...">`.
+http://localhost:8080/smartcampus/api/v1
 
 ---
 
@@ -205,60 +153,82 @@ curl -X GET http://localhost:8080/smartcampus/api/v1/sensors/TEMP-001/readings \
 
 ### Part 1 — Service Architecture
 
-**Q: Explain the default lifecycle of a JAX-RS Resource class. Is a new instance created per request or is it a singleton? How does this affect in-memory data management?**
+**Q: In your report, explain the default lifecycle of a JAX-RS Resource class. Is a new instance instantiated for every incoming request, or does the runtime treat it as a singleton? Elaborate on how this architectural decision impacts the way you manage and synchronize your in-memory data structures (maps/lists) to prevent data loss or race conditions.**
 
-By default, JAX-RS creates a **new instance** of each resource class for every incoming HTTP request (per-request lifecycle). This means any instance variable on a resource class is reset with each call and cannot be used to share data between requests. To maintain a persistent in-memory state (such as the room and sensor maps), data must live at the **class level** (static fields) rather than the instance level. In this project, `MockDatabase` holds all data in `public static final` maps that are initialised once when the class loads and remain in memory for the lifetime of the application. Because multiple requests can arrive concurrently, a production system would use `ConcurrentHashMap` or synchronised blocks to prevent race conditions; for this coursework the scope is single-user demonstration so standard `HashMap` is acceptable.
+Ans: By default, JAX-RS creates a new instance of each resource class for every incoming HTTP request (per-request lifecycle). This means any instance variable on a resource class is reset with each call and cannot be used to share data between requests. To maintain a persistent in-memory state (such as the room and sensor maps), data must live at the class level (static fields) rather than the instance level. In this project, `MockDatabase` holds all data in `public static final` maps that are initialised once when the class loads and remain in memory for the lifetime of the application. Because multiple requests can arrive concurrently, a production system would use ConcurrentHashMap or synchronised blocks to prevent race conditions, for this coursework the scope is single-user demonstration so standard `HashMap` is acceptable.
+
+
 
 ---
 
-**Q: Why is HATEOAS considered a hallmark of advanced RESTful design? How does it benefit client developers compared to static documentation?**
+**Q: Why is the provision of ”Hypermedia” (links and navigation within responses) considered a hallmark of advanced RESTful design (HATEOAS)? How does this approach benefit client developers compared to static documentation?**
 
-HATEOAS (Hypermedia as the Engine of Application State) means embedding navigable links directly inside API responses. The discovery endpoint at `GET /api/v1` returns `"rooms": "/api/v1/rooms"` and `"sensors": "/api/v1/sensors"` so a client can find all entry points dynamically. Benefits over static documentation: (1) **Discoverability** — a new developer can start at the root URI and follow links to every resource without consulting external docs. (2) **Loose coupling** — if a URI changes, the server updates the link in the response and any client that resolves URIs dynamically still works without code changes. (3) **Self-documentation** — the API describes itself, reducing the risk of docs and implementation drifting out of sync.
+Ans: HATEOAS (Hypermedia as the Engine of Application State) means embedding navigable links directly inside API responses. The discovery endpoint at `GET /api/v1` returns `"rooms": "/api/v1/rooms"` and `"sensors": "/api/v1/sensors"` so a client can find all entry points. Benefits over static documentation: 
+(1) Discoverability: a new developer can start at the root URI and follow links to every resource without consulting external docs. 
+(2) Loose coupling: if a URI changes, the server updates the link in the response and any client that resolves URIs dynamically still works without code changes. 
+(3) Self-documentation: the API describes itself, reducing the risk of docs and implementation drifting out of sync.
+
 
 ---
 
 ### Part 2 — Room Management
 
-**Q: When returning a list of rooms, what are the implications of returning only IDs versus full room objects?**
+**Q: When returning a list of rooms, what are the implications of returning only IDs versus returning the full room objects? Consider network bandwidth and client-side processing.**
 
-Returning full objects costs more bandwidth per response but saves the client from making N additional requests to resolve each ID into usable data — one request serves the entire collection. Returning IDs only is appropriate when the collection is very large (thousands of rooms), the client caches objects locally, or it only ever needs a subset of records. For a facilities dashboard that renders room names and capacities, returning full objects is the correct trade-off because the extra bandwidth is justified by eliminating N round-trips.
+Ans: It costs more bandwidth to return full objects, but it saves the client from having to make N more requests to turn each ID into usable data. One request serves the whole collection. Returning only IDs is okay when the collection is very big (thousands of rooms), the client stores objects on their own computer, or they only need a small number of records. Returning full objects is the right choice for a facilities dashboard that shows room names and capacities because the extra bandwidth is worth it to avoid N round-trips.
 
-**Q: Is the DELETE operation idempotent in your implementation?**
 
-Yes. The first DELETE call removes the room and returns `200 OK`. Every subsequent call with the same room ID finds nothing to remove and returns `404 Not Found`. The observable resource state — the room does not exist — is identical after every call. The HTTP status code may differ, but idempotency is defined by the effect on server state, not by the response code, so the operation satisfies the idempotency contract.
+**Q: Is the DELETE operation idempotent in your implementation? Provide a detailed justification by describing what happens if a client mistakenly sends the exact same DELETE request for a room multiple times.**
+
+Ans: Yes. The first DELETE call removes the room and returns `200 OK`. Every subsequent call with the same room ID finds nothing to remove and returns `404 Not Found`. The observable resource state  ‘the room does not exist’ is identical after every call. The HTTP status code may differ, but idempotency is defined by the effect on server state, not by the response code, so the operation satisfies the idempotency contract.
+
 
 ---
 
 ### Part 3 — Sensor Operations
 
-**Q: What are the consequences of a client sending data in a format other than `application/json` to a `@Consumes(APPLICATION_JSON)` endpoint?**
+**Q: We explicitly use the @Consumes (MediaType.APPLICATION_JSON) annotation on the POST method. Explain the technical consequences if a client attempts to send data in a different format, such as text/plain or application/xml. How does JAX-RS handle this mismatch?**
 
-JAX-RS inspects the `Content-Type` header of every incoming request and compares it against the `@Consumes` annotation. If there is no match (e.g. the client sends `text/plain` or `application/xml`), the framework returns `HTTP 415 Unsupported Media Type` before the method body is ever executed. No application code runs and no exception mapper is needed; the framework enforces the contract automatically.
+Ans: JAX-RS inspects the `Content-Type` header of every incoming request and compares it against the `@Consumes` annotation. If there is no match (e.g. the client sends `text/plain` or `application/xml`), the framework returns `HTTP 415 Unsupported Media Type` before the method body is ever executed. No application code runs and no exception mapper is needed; the framework enforces the contract automatically.
 
-**Q: Why is `@QueryParam` preferred over embedding the filter value in the URL path for filtering?**
 
-Query parameters are the HTTP convention for filtering, searching, and paginating a collection. `?type=CO2` is optional by nature — omitting it returns all sensors — and multiple filters compose naturally (`?type=CO2&status=ACTIVE`). A path segment like `/sensors/type/CO2` implies `CO2` is its own addressable resource, which is architecturally incorrect: resources are nouns that exist independently, not filter values. Path segments also become unwieldy and non-composable when multiple dimensions are needed.
+
+**Q: You implemented this filtering using @QueryParam. Contrast this with an alternative design where the type is part of the URL path (e.g., /api/vl/sensors/type/CO2). Why is the query parameter approach generally considered superior for filtering and searching collections?**
+
+Ans: Query parameters are the HTTP convention for filtering, searching, and paginating a collection. `?type=CO2` is optional by nature, omitting it returns all sensors and multiple filters compose naturally (`?type=CO2&status=ACTIVE`). A path segment like `/sensors/type/CO2` implies `CO2` is its own addressable resource, which is architecturally incorrect because resources are nouns that exist independently, not filter values. When more than one dimension is needed, path segments also become hard to work with and can't be combined.
+
 
 ---
 
 ### Part 4 — Sub-Resource Locator
 
-**Q: Discuss the architectural benefits of the Sub-Resource Locator pattern.**
+**Q: Discuss the architectural benefits of the Sub-Resource Locator pattern. How does delegating logic to separate classes help manage complexity in large APIs compared to defining every nested path (e.g., sensors/{id}/readings/{rid}) in one massive controller class?**
 
-The sub-resource locator (`@Path("/{sensorId}/readings")` on a method with no HTTP verb annotation) delegates all `/readings` requests to a dedicated `SensorReadingResource` class. Benefits: (1) **Single Responsibility** — readings logic (validation, side-effect on parent sensor) lives in one class; sensor CRUD lives in another. Neither class grows beyond its concern. (2) **Testability** — each class can be unit tested independently with a mock `sensorId`. (3) **Scalability** — adding nested paths (e.g. `/readings/{rid}/annotations`) only requires changes to `SensorReadingResource`, not the parent. Contrast this with a single monolithic controller: it grows without bound, any change risks breaking unrelated endpoints, and the class becomes impossible to navigate.
+Ans: The sub-resource locator (`@Path("/{sensorId}/readings")` on a method with no HTTP verb annotation) delegates all `/readings` requests to a dedicated `SensorReadingResource` class. Benefits: 
+(1) Single Responsibility: readings logic (validation, side-effect on parent sensor) lives in one class; sensor CRUD lives in another. Neither class grows beyond its concern. 
+(2) Testability: each class can be unit tested independently with a mock `sensorId`. 
+(3) Scalability: to add nested paths like `/readings/{rid}/annotations`, you only need to change `SensorReadingResource`, not the parent. In contrast, a single monolithic controller keeps getting bigger, any change could break endpoints that are not related to it, and the class becomes impossible to navigate.
+
 
 ---
 
 ### Part 5 — Error Handling
 
-**Q: Why is HTTP 422 more semantically accurate than 404 when a referenced resource is missing inside a JSON payload?**
+**Q: Why is HTTP 422 often considered more semantically accurate than a standard 404 when the issue is a missing reference inside a valid JSON payload?**
 
-`404 Not Found` means the requested URI does not exist on the server. Here the URI `/api/v1/sensors` is completely valid — the endpoint was found. The problem is that the JSON body contains a `roomId` field pointing to a non-existent room: the payload is syntactically valid JSON (not a 400) but semantically unprocessable because a dependency cannot be satisfied. HTTP 422 Unprocessable Entity communicates exactly this — the server understood the request format but could not act on it due to a semantic error in the body. Using 404 would mislead clients into thinking the `/sensors` endpoint does not exist rather than pointing them at the invalid reference inside their payload.
+Ans: `404 Not Found` means the requested URI does not exist on the server. Here the URI `/api/v1/sensors` is completely valid, the endpoint was found. The problem is that the JSON body contains a `roomId` field pointing to a non-existent room: the payload is syntactically valid JSON (not a 400) but semantically unprocessable because a dependency cannot be satisfied. The server understood the request format but couldn't do anything with it because of a semantic error in the body. This is what HTTP 422 Unprocessable Entity means. Using 404 would make clients think that the `/sensors` endpoint doesn't exist instead of pointing them to the wrong reference in their payload.
 
-**Q: From a cybersecurity standpoint, explain the risks of exposing internal Java stack traces.**
 
-Stack traces expose: (1) **Internal class names and package structure** — giving an attacker a roadmap of the codebase to identify targeted injection points. (2) **Framework and library versions** — allowing attackers to look up known CVEs for those exact versions and craft dependency-based exploits. (3) **File paths** — revealing server directory layout useful for path traversal attacks. (4) **Business logic clues** — method names and call chains can hint at data flow, helping an attacker craft payloads that exploit edge cases. The `GlobalExceptionMapper` in this project logs all details server-side (where only administrators can see them) and returns only a safe, generic message to the client.
+**Q: From a cybersecurity standpoint, explain the risks associated with exposing internal Java stack traces to external API consumers. What specific information could an attacker gather from such a trace?**
 
-**Q: Why use JAX-RS filters for cross-cutting concerns like logging instead of Logger.info() in every method?**
+Ans: Stack traces expose: 
+(1) Internal class names and package structure: giving an attacker a roadmap of the codebase to identify targeted injection points. 
+(2) Framework and library versions: allowing attackers to look up known CVEs for those exact versions and craft dependency-based exploits. 
+(3) File paths: revealing server directory layout useful for path traversal attacks. 
+(4) Business logic clues: method names and call chains can hint at data flow, helping an attacker create payloads that exploit edge cases. The `GlobalExceptionMapper` in this project logs all details server-side (where only administrators can see them) and returns only a safe, generic message to the client.
 
-Logging is a cross-cutting concern — it applies equally to all endpoints and is entirely separate from business logic. Embedding log calls in every resource method violates the Single Responsibility Principle: each method now has two jobs (handle the request AND log it). It also means any change to the log format (adding a correlation ID, switching to structured JSON logs) requires editing every method in the codebase. A filter applies the behaviour once, centrally, and is completely invisible to business code. This is the same architectural reason that authentication, CORS headers, and request timing are implemented as filters in production APIs.
+
+**Q: Why is it advantageous to use JAX-RS filters for cross-cutting concerns like logging, rather than manually inserting Logger.info() statements inside every single resource method?**
+
+Ans: Logging is a cross-cutting concern that applies to all endpoints and is not part of business logic. Putting log calls in every resource method goes against the Single Responsibility Principle because each method now has two jobs: handling the request and logging it. It also means that if you want to change the log format by adding a correlation ID or switching to structured JSON logs, you have to change every method in the codebase. A filter applies the behavior once, in the center, and business code can't see it at all. This is the same architectural reason that authentication, CORS headers, and request timing are used as filters in APIs that are live.
+

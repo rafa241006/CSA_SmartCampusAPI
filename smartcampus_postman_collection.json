@@ -1,0 +1,107 @@
+{
+  "info": {
+    "name": "SmartCampus API",
+    "_postman_id": "12345-abcde",
+    "description": "Collection for testing SmartCampus API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Get API Root",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/"
+      }
+    },
+    {
+      "name": "Get All Rooms",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/rooms"
+      }
+    },
+    {
+      "name": "Create Room",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"R1\",\n  \"name\": \"Lecture Hall\",\n  \"capacity\": 100\n}"
+        },
+        "url": "{{base_url}}/rooms"
+      }
+    },
+    {
+      "name": "Get Room by ID",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/rooms/R1"
+      }
+    },
+    {
+      "name": "Delete Room",
+      "request": {
+        "method": "DELETE",
+        "url": "{{base_url}}/rooms/R1"
+      }
+    },
+    {
+      "name": "Get All Sensors",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/sensors"
+      }
+    },
+    {
+      "name": "Create Sensor",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"id\": \"S1\",\n  \"type\": \"CO2\",\n  \"roomId\": \"R1\",\n  \"status\": \"ACTIVE\"\n}"
+        },
+        "url": "{{base_url}}/sensors"
+      }
+    },
+    {
+      "name": "Get Sensor by ID",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/sensors/S1"
+      }
+    },
+    {
+      "name": "Filter Sensors by Type",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/sensors?type=CO2"
+      }
+    },
+    {
+      "name": "Add Sensor Reading",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"value\": 45.6\n}"
+        },
+        "url": "{{base_url}}/sensors/S1/readings"
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "base_url",
+      "value": "http://localhost:8080/api/v1"
+    }
+  ]
+}
